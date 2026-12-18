@@ -1465,3 +1465,86 @@ body:not([data-ready]) #poster {
     bottom: 15vh;
   }
 }
+
+@media (max-width: 595px) {
+  #angles {
+    gap: 0;
+    padding: 3px 4px;
+  }
+  #angles button {
+    padding: 6px clamp(4px, 1.4vw, 8px);
+    letter-spacing: 0;
+    white-space: nowrap;
+  }
+}
+@media (max-width: 345px) {
+  #angles button {
+    font-size: 11px;
+    padding-inline: 4px;
+  }
+}
+@media (min-width: 596px) and (min-height: 581px) and (max-height: 770px) {
+  #dock:has(#angles [data-view="16"]) {
+    bottom: 14px;
+  }
+  #dock:has(#angles [data-view="16"]) #help {
+    display: none;
+  }
+  #dock:has(#angles [data-view="16"]) nav {
+    padding: 4px;
+  }
+  #dock:has(#angles [data-view="16"]) nav button {
+    height: 44px;
+  }
+}
+@media (orientation: landscape) and (max-height: 430px) {
+  #dock:has(#angles [data-view="16"]) {
+    bottom: 7px;
+  }
+  #angles:has([data-view="16"]) {
+    margin-bottom: 4px;
+    padding-block: 2px;
+  }
+  #angles:has([data-view="16"]) button {
+    padding-block: 3px;
+  }
+}
+@media (max-width: 945px) {
+  #angles:has([data-view="17"]) button {
+    padding-inline: 8px;
+    letter-spacing: 0;
+  }
+}
+@media (max-width: 595px) {
+  #angles:has([data-view="17"]) {
+    display: grid;
+    grid-template-columns: repeat(5, auto);
+    gap: 0 4px;
+    width: 100%;
+    max-width: 385px;
+    padding: 3px 6px;
+  }
+  #angles:has([data-view="17"]) button {
+    padding: 5px 2px;
+  }
+  #angles [data-view="16"] {
+    grid-column: span 2;
+  }
+  body:has(#angles [data-view="17"]) #about {
+    bottom: 184px;
+  }
+  body:has(#angles [data-view="17"]) #orientation {
+    bottom: 167px;
+  }
+}
+@media (max-width: 595px) and (orientation: landscape) {
+  #angles:has([data-view="17"]) {
+    display: flex;
+    max-width: 97vw;
+    width: max-content;
+  }
+  #angles:has([data-view="17"]) button {
+    font-size: 11px;
+    padding: 3px 4px;
+  }
+}

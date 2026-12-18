@@ -6,7 +6,7 @@
 
 在仓库根目录运行 `python3 -m http.server 8000 --bind 127.0.0.1`，然后打开 <http://127.0.0.1:8000/>。页面通过 ES 模块和 fetch 加载资源，直接双击新版 `index.html` 会受到浏览器本地文件限制。
 
-需要直接双击打开时，可以从 [原始提交](https://github.com/yoobright/hualin/blob/ad905e6f7841089d83bab8c316d312b39cbde99e/index.html) 下载单文件离线版。该版本保留拆分前的内容。
+需要直接双击打开时，可以从 [原始提交](https://github.com/yoobright/hualin/blob/ad905e6f7841089d83bab8c316d312b39cbde99e/index.html) 下载第四版的单文件离线版。当前网站采用第六版模型。
 
 ## 文件结构
 
@@ -21,4 +21,4 @@
 
 将仓库根目录作为静态站点发布。Vercel 可选择 Other，关闭构建命令，输出目录使用仓库根目录。服务器应按 JavaScript 类型返回 `.js` 文件，并保留 `.glb.gz` 的二进制内容。
 
-首次加载时应能看到大殿和六个预设视角。可用 `#section` 检查剖面，`#compare` 检查南立面叠合，`#daylight` 检查日照。打开图册后才会请求当前照片和缩略图，切换构造图时才会请求对应图纸。
+首次加载时应能看到大殿和六个预设视角。第六版在「屋顶」中新增套兽（`#beast`）、风铎（`#bell`）、套兽与风铎（`#eaves`）、垂脊兽（`#guard`）、滴水（`#drip`）和戗脊兽（`#hip`）六个特写。可用 `#section` 检查剖面，`#compare` 检查南立面叠合，`#daylight` 检查日照。打开图册后才会请求当前照片和缩略图，切换构造图时才会请求对应图纸。

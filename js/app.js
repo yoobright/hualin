@@ -276,8 +276,24 @@ function addContactShadow() {
   return shadow;
 }
 const isInteriorView = (i) => [5, 9, 10].includes(i);
-const primaryView = (i) =>
-  i === 12 ? 1 : [3, 11, 13].includes(i) ? 3 : [4, 6, 7, 8].includes(i) ? 4 : isInteriorView(i) ? 5 : i;
+// 屋顶特写按菜单顺序排列。构件分层后，切换特写只恢复目标所需的层。
+const roofDetails = [
+  { index: 11, label: "檐角", hash: "tiles", layers: [6] },
+  { index: 13, label: "瓦当", hash: "lotus", layers: [7] },
+  { index: 18, label: "滴水", hash: "drip", layers: [7] },
+  { index: 17, label: "垂脊兽", hash: "guard", layers: [7, 8] },
+  { index: 19, label: "戗脊兽", hash: "hip", layers: [7, 8] },
+  { index: 16, label: "套兽与风铎", hash: "eaves", layers: [6] },
+  { index: 14, label: "套兽", hash: "beast", layers: [6] },
+  { index: 15, label: "风铎", hash: "bell", layers: [6] },
+];
+
+function primaryView(index) {
+  if (index === 12) return 1;
+  if (roofDetails.some((view) => view.index === index)) return 3;
+  if ([4, 6, 7, 8].includes(index)) return 4;
+  return isInteriorView(index) ? 5 : index;
+}
 
 function updateViewOptions(index) {
   const options = {
@@ -285,11 +301,7 @@ function updateViewOptions(index) {
       [1, "南立面"],
       [12, "廊柱与门扇"],
     ],
-    3: [
-      [3, "俯瞰"],
-      [11, "瓦当与套兽"],
-      [13, "莲纹特写"],
-    ],
+    3: [[3, "俯瞰"], ...roofDetails.map(({ index, label }) => [index, label])],
     4: [
       [4, "柱头"],
       [8, "补间"],
@@ -342,9 +354,15 @@ function cameraPreset(index) {
     [worldPoint(-11.54, -11.53, 8.09), -4, -5, 2.83, 4.48],
     [worldPoint(-3.43, -6.96, 3.56), -25, -7, 7.65, 6.28],
     [worldPoint(-3.38651, -11.671, 7.603), -12, -4, 0.55, 0.57],
+    [worldPoint(12.11, -11.73, 7.94), -32, -9, 0.81, 0.96],
+    [worldPoint(11.345, -10.75, 7.585), -18, -16, 1, 0.57],
+    [worldPoint(11.807, -11.262, 7.75), -14, -11, 1.6, 2.03],
+    [worldPoint(5.455, -6.32, 10.318), 51, 17, 1.12, 1.14],
+    [worldPoint(-3.2454, -11.659, 7.535), -7, 4, 0.425, 0.68],
+    [worldPoint(6.825, -6.23, 10.375), -31, 10, 0.96, 1.16],
   ][index];
   let [target, yaw, pitch, frameHeight, frameWidth] = settings;
-  const fov = [25, 19, 22, 26, 45, 76, 51, 51, 43, 62, 49, 41, 49, 34][index];
+  const fov = [25, 19, 22, 26, 45, 76, 51, 51, 43, 62, 49, 41, 49, 34, 32, 29, 35, 29, 28, 28][index];
   const framing = Math.max(frameHeight, frameWidth / aspect) * (height < 580 && width > height ? 1.08 : 1);
   const distance =
     index === 5
@@ -387,8 +405,11 @@ function setView(index, instant = false) {
   if (index >= 4 && sectionEnabled) {
     setSection(false);
   }
-  if ((isInteriorView(index) || index === 11 || index === 12 || index === 13) && explode) {
-    explode = 0;
+  const detail = roofDetails.find((view) => view.index === index);
+  const collapse = explode > 0 && (detail || index === 12 || isInteriorView(index));
+  if (collapse || detail?.layers.some((layer) => !visibleLayers[layer])) {
+    if (collapse) explode = 0;
+    for (const layer of detail?.layers ?? []) visibleLayers[layer] = true;
     updateLayers();
   }
   stopRotation();
@@ -825,6 +846,27 @@ const annotations = [
     "月梁以曲线收杀梁端。梁背的驼峰承接上方铺作，逐级把荷载传向内柱。",
     10,
   ],
+  [
+    "垂脊兽",
+    8,
+    [5.455, -6.36, 10.46],
+    "垂脊尽头的短脸兽。卷鼻、挑眉和颊侧卷纹通过底色和法线贴图表现。转动视角可见上下两排短齿。",
+    17,
+  ],
+  [
+    "弧口滴水",
+    7,
+    [-3.2454, -11.659, 7.52],
+    "两枚圆瓦当之间的板瓦端部向下翻折。滴水的两道斜纹与下缘的小圆瓣沿弧面展开。",
+    18,
+  ],
+  [
+    "套兽与风铎",
+    6,
+    [12.05, -11.57, 7.77],
+    "陶质套兽包住角梁的端头。风铎下悬镂孔的薄片，随风摆动时会带动铃舌。",
+    16,
+  ],
 ];
 select("#points").innerHTML = annotations.map((i, e) => `<button data-n="${e}">${i[0]}</button>`).join("");
 
@@ -1042,8 +1084,7 @@ function applyHash() {
     brackets: 4,
     frame: 9,
     corner: 6,
-    tiles: 11,
-    lotus: 13,
+    ...Object.fromEntries(roofDetails.map(({ hash, index }) => [hash, index])),
     inside: 5,
     camel: 10,
     porch: 12,
