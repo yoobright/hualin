@@ -17,6 +17,10 @@
 - `assets/hualin.glb.gz` 是经过 gzip 压缩的 GLB 模型。`assets/poster.webp` 和 `assets/song.woff2` 分别是加载封面和字体子集。
 - `js/vendor.js` 沿用原版的 Three.js、控件、加载器和解码库。第三方库和字体的许可见 [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt)。
 
+## 外檐斗栱端面
+
+第 04 层的斗栱端面使用独立材质 `bracket-end`，复用廊柱的风化朱漆颜色和法线贴图。褪色程度参考图册中的[前檐铺作](assets/photos/16.jpg)和[转角铺作](assets/photos/18.jpg)。`js/app.js` 根据视角和天空光模拟檐下反光。更新模型时请保留这个材质名，第 03 层门窗与板壁仍使用原来的 `end` 材质。
+
 ## 部署与检查
 
 将仓库根目录作为静态站点发布。Vercel 可选择 Other，关闭构建命令，输出目录使用仓库根目录。服务器应按 JavaScript 类型返回 `.js` 文件，并保留 `.glb.gz` 的二进制内容。

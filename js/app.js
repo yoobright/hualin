@@ -142,6 +142,7 @@ function updateExposure() {
 function applyDaylightShader(material) {
   if (!material.userData.hualin) {
     material.userData.hualin = true;
+    if (material.name === "bracket-end") material.defines.HUALIN_BRACKET_END = 1;
     material.onBeforeCompile = (e) => {
       e.uniforms.courtLight = courtLight;
       e.vertexShader =
@@ -163,6 +164,18 @@ uniform vec4 courtLight;
    #include <roughnessmap_fragment>
    // Worn coatings scatter more than deep pigment.
    roughnessFactor=clamp(roughnessFactor+0.105*(diffuseColor.g-.19),.34,.96);`,
+          )
+          .replace(
+            "#include <lights_fragment_maps>",
+            `#include <lights_fragment_maps>
+   #if defined(HUALIN_BRACKET_END) && NUM_HEMI_LIGHTS > 0 && !defined(USE_ENVMAP)
+     // The eave cuts off high sky. Reflect the open strip above the horizon
+     // through the same rough, nonmetallic finish that receives direct sun.
+     vec3 ray = reflect(-geometryViewDir, geometryNormal);
+     float elevation = dot(ray, hemisphereLights[0].direction);
+     float sky = 1. - smoothstep(0., .75, abs(elevation - .16));
+     radiance += hemisphereLights[0].skyColor * sky * .5;
+   #endif`,
           )
           .replace(
             "#include <opaque_fragment>",
