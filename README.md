@@ -17,9 +17,11 @@
 - `assets/hualin.glb.gz` 是经过 gzip 压缩的 GLB 模型。`assets/poster.webp` 和 `assets/song.woff2` 分别是加载封面和字体子集。
 - `js/vendor.js` 沿用原版的 Three.js、控件、加载器和解码库。第三方库和字体的许可见 [THIRD_PARTY_NOTICES.txt](THIRD_PARTY_NOTICES.txt)。
 
-## 外檐斗栱端面
+## 门窗、檐下木构与漆色
 
-第 04 层的斗栱端面使用独立材质 `bracket-end`，复用廊柱的风化朱漆颜色和法线贴图。褪色程度参考图册中的[前檐铺作](assets/photos/16.jpg)和[转角铺作](assets/photos/18.jpg)。`js/app.js` 根据视角和天空光模拟檐下反光。更新模型时请保留这个材质名，第 03 层门窗与板壁仍使用原来的 `end` 材质。
+「正面」菜单里可以切换到格扇（`#lattice`）、廊下仰视（`#soffit`）和北门（`#north`）。六扇南门共用一个透空格心网格。门额四瓣纹、北门环座和前廊梁底褪金边饰均按实拍推拟。梁底题记文字尚未核实，暂留空。
+
+第 04 层的斗栱端面（`#brackets`）用顶点色区分上缘褪色和下缘残漆。模型沿用既有颜色和法线贴图，`js/finishes.js` 处理柱身剥蚀、檐板磨损和廊下木板龟裂，`js/app.js` 处理反光和门洞间接光。更新模型时保留 `column`、`bracket-end`、`fascia`、`porch-board-*`、`porch-cartouche` 和 `door-bronze` 的材质命名。素模隐藏梁底彩绘，保留木构和门窗几何。
 
 ## 部署与检查
 

@@ -25,6 +25,7 @@ import {
   Vector2,
 } from "./vendor.js";
 import { select, selectAll, initToolbar, icon, drawBackground } from "./ui.js";
+import { woodFinish } from "./finishes.js";
 import { initDialogs } from "./dialogs.js";
 
 async function loadModel() {
@@ -142,7 +143,9 @@ function updateExposure() {
 function applyDaylightShader(material) {
   if (!material.userData.hualin) {
     material.userData.hualin = true;
+    const finish = woodFinish(material.name);
     if (material.name === "bracket-end") material.defines.HUALIN_BRACKET_END = 1;
+    if (material.name === "door-bronze") material.defines.HUALIN_DOOR_BRONZE = 1;
     material.onBeforeCompile = (e) => {
       e.uniforms.courtLight = courtLight;
       e.vertexShader =
@@ -158,6 +161,7 @@ function applyDaylightShader(material) {
 uniform vec4 courtLight;
 ` +
         e.fragmentShader
+          .replace("#include <map_fragment>", "#include <map_fragment>\n" + finish)
           .replace(
             "#include <roughnessmap_fragment>",
             `
@@ -175,6 +179,10 @@ uniform vec4 courtLight;
      float elevation = dot(ray, hemisphereLights[0].direction);
      float sky = 1. - smoothstep(0., .75, abs(elevation - .16));
      radiance += hemisphereLights[0].skyColor * sky * .5;
+   #elif defined(HUALIN_DOOR_BRONZE) && NUM_HEMI_LIGHTS > 0 && !defined(USE_ENVMAP)
+     vec3 ray = reflect(-geometryViewDir, geometryNormal);
+     float sky = smoothstep(-.18, .65, dot(ray, hemisphereLights[0].direction));
+     radiance += hemisphereLights[0].skyColor * (.06 + .52 * sky);
    #endif`,
           )
           .replace(
@@ -194,8 +202,11 @@ uniform vec4 courtLight;
    float ang=1.-smoothstep(1.1,2.55,bay);
    float shaft=smoothstep(1.0,3.55,h.z)*ang;
    float adapted=courtLight.x;
-   vec3 dim=mix(vec3(.047,.052,.066),vec3(.156,.18,.205),inDoor*inDoor);
+   vec3 dim=mix(vec3(.08,.088,.096),vec3(.24,.26,.27),inDoor*inDoor);
    dim+=vec3(.135,.120,.102)*shaft;
+   // Daylight reflected by the grey paving passes through the three open bays.
+   float entry=smoothstep(.15,2.15,h.z)*(1.-smoothstep(4.1,5.2,h.y))*ang;
+   dim+=vec3(1.22,1.08,.98)*entry;
    vec3 bounce=mix(vec3(.54,.58,.65),vec3(2.68,2.34,2.04),inDoor);
    // Low warm bounce on the underside of the beams near the front doors.
    bounce+=vec3(.54,.39,.31)*shaft;
@@ -209,7 +220,7 @@ uniform vec4 courtLight;
    float porch=smoothstep(3.23,3.62,samplePos.z)*(1.-smoothstep(7.83,8.85,h.z))
                *smoothstep(.75,1.33,h.y)*(1.-smoothstep(5.43,5.97,h.y));
    float openFace=porch*(1.-weight)*(.7+.30*max(0.,nWorld.z));
-   vec3 court=mix(vec3(.85,1.16,1.23),vec3(.085,.18,.22),smoothstep(4.3,7.23,h.z));
+   vec3 court=mix(vec3(1.31,1.42,1.37),vec3(.085,.18,.22),smoothstep(4.3,7.23,h.z));
    outgoingLight+=reflected*court*openFace;
    float deep=under*smoothstep(5.36,6.2,h.y)*(1.-smoothstep(8.8,10.7,r))
             *smoothstep(4.4,7.0,r)*(1.-weight)*courtLight.y;
@@ -223,7 +234,7 @@ uniform vec4 courtLight;
    #include <opaque_fragment>`,
           );
     };
-    material.customProgramCacheKey = () => "hall-daylight-3";
+    material.customProgramCacheKey = () => (finish ? "hall-" + material.name : "hall-daylight-4");
   }
 }
 
@@ -289,6 +300,12 @@ function addContactShadow() {
   return shadow;
 }
 const isInteriorView = (i) => [5, 9, 10].includes(i);
+const facadeDetails = [
+  { index: 12, label: "廊柱与门扇", hash: "porch", layers: [2, 3] },
+  { index: 20, label: "格扇", hash: "lattice", layers: [3] },
+  { index: 21, label: "廊下仰视", hash: "soffit", layers: [3, 4, 5] },
+  { index: 22, label: "北门", hash: "north", layers: [2, 3] },
+];
 // 屋顶特写按菜单顺序排列。构件分层后，切换特写只恢复目标所需的层。
 const roofDetails = [
   { index: 11, label: "檐角", hash: "tiles", layers: [6] },
@@ -300,9 +317,10 @@ const roofDetails = [
   { index: 14, label: "套兽", hash: "beast", layers: [6] },
   { index: 15, label: "风铎", hash: "bell", layers: [6] },
 ];
+const detailViews = [...facadeDetails, ...roofDetails];
 
 function primaryView(index) {
-  if (index === 12) return 1;
+  if (facadeDetails.some((view) => view.index === index)) return 1;
   if (roofDetails.some((view) => view.index === index)) return 3;
   if ([4, 6, 7, 8].includes(index)) return 4;
   return isInteriorView(index) ? 5 : index;
@@ -310,10 +328,7 @@ function primaryView(index) {
 
 function updateViewOptions(index) {
   const options = {
-    1: [
-      [1, "南立面"],
-      [12, "廊柱与门扇"],
-    ],
+    1: [[1, "南立面"], ...facadeDetails.map(({ index, label }) => [index, label])],
     3: [[3, "俯瞰"], ...roofDetails.map(({ index, label }) => [index, label])],
     4: [
       [4, "柱头"],
@@ -373,9 +388,12 @@ function cameraPreset(index) {
     [worldPoint(5.455, -6.32, 10.318), 51, 17, 1.12, 1.14],
     [worldPoint(-3.2454, -11.659, 7.535), -7, 4, 0.425, 0.68],
     [worldPoint(6.825, -6.23, 10.375), -31, 10, 0.96, 1.16],
+    [worldPoint(1.42, -2.52, 3.03), -48, -9, 3.94, 2.03],
+    [worldPoint(-3.255, -5.48, 6.87), 180, -87, 4.2, 2.35],
+    [worldPoint(0, 7.42, 2.8), -159, -10, 6.05, 4.55],
   ][index];
   let [target, yaw, pitch, frameHeight, frameWidth] = settings;
-  const fov = [25, 19, 22, 26, 45, 76, 51, 51, 43, 62, 49, 41, 49, 34, 32, 29, 35, 29, 28, 28][index];
+  const fov = [25, 19, 22, 26, 45, 76, 51, 51, 43, 62, 49, 41, 49, 34, 32, 29, 35, 29, 28, 28, 63, 61, 54][index];
   const framing = Math.max(frameHeight, frameWidth / aspect) * (height < 580 && width > height ? 1.08 : 1);
   const distance =
     index === 5
@@ -418,8 +436,8 @@ function setView(index, instant = false) {
   if (index >= 4 && sectionEnabled) {
     setSection(false);
   }
-  const detail = roofDetails.find((view) => view.index === index);
-  const collapse = explode > 0 && (detail || index === 12 || isInteriorView(index));
+  const detail = detailViews.find((view) => view.index === index);
+  const collapse = explode > 0 && (detail || isInteriorView(index));
   if (collapse || detail?.layers.some((layer) => !visibleLayers[layer])) {
     if (collapse) explode = 0;
     for (const layer of detail?.layers ?? []) visibleLayers[layer] = true;
@@ -468,6 +486,7 @@ function updateLayers() {
       layers[i].position.y = explode * layerOffsets[i];
       layers[i].traverse((e) => {
         if (e.isMesh) {
+          if (e.userData.orig.name === "porch-cartouche") e.visible = !clayMode;
           e.material = clayMode ? (i === 1 ? baseMaterial : clayMaterial) : e.userData.orig;
         }
       });
@@ -566,7 +585,7 @@ async function initViewer() {
   controls = new OrbitControls(camera, renderer.domElement);
   controls.minDistance = 0.6;
   controls.maxDistance = 350;
-  controls.maxPolarAngle = 2.98;
+  controls.maxPolarAngle = Math.PI - 0.025;
   controls.minPolarAngle = 0.04;
   controls.zoomSpeed = 0.91;
   controls.autoRotateSpeed = 0.69;
@@ -608,6 +627,13 @@ async function initViewer() {
     vertexColors: true,
   });
   baseMaterial = clayMaterial.clone();
+  // Retain baked occlusion in the plain study model without the pigment tint.
+  clayMaterial.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      "#include <color_fragment>",
+      "diffuseColor.rgb *= dot(vColor.rgb, vec3(.299, .587, .114));",
+    );
+  };
   skyLight = new HemisphereLight(16775921, 14797757, 1.8);
   scene.add(skyLight);
   fillLight = new DirectionalLight(15266559, 0.7);
@@ -1097,10 +1123,9 @@ function applyHash() {
     brackets: 4,
     frame: 9,
     corner: 6,
-    ...Object.fromEntries(roofDetails.map(({ hash, index }) => [hash, index])),
+    ...Object.fromEntries(detailViews.map(({ hash, index }) => [hash, index])),
     inside: 5,
     camel: 10,
-    porch: 12,
     front: 1,
   }[hash];
   if (typeof index === "number") {
