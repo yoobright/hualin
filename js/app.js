@@ -25,21 +25,34 @@ import {
   Vector2,
 } from "./vendor.js";
 import { select, selectAll, initToolbar, icon, drawBackground } from "./ui.js";
+import { registerDetail, updateDetails } from "./detail.js";
 import { woodFinish } from "./finishes.js";
 import { initDialogs } from "./dialogs.js";
 
 async function loadModel() {
-  const response = await fetch("assets/hualin.glb.gz", {
-    priority: "high",
-  });
+  const response = await fetch("assets/hualin.glb.gz", { priority: "high" });
   if (!response.ok) throw new Error("模型下载失败 " + response.status);
-  const bytes = new Uint8Array(await response.arrayBuffer());
 
-  // 部分服务器会设置 Content-Encoding: gzip，此时浏览器已解压模型。
-  if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) return bytes.buffer;
-  if (typeof DecompressionStream !== "function") return gunzipSync(bytes).buffer;
-  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
-  return new Response(stream).arrayBuffer();
+  // Sniff the response rather than relying on the file suffix. Some hosts
+  // serve the gzip bytes, others set Content-Encoding and the browser unpacks.
+  if (response.body && typeof DecompressionStream === "function") {
+    const [probe, data] = response.body.tee();
+    const reader = probe.getReader();
+    const { value } = await reader.read();
+    reader.cancel();
+    if (value?.length >= 2) {
+      const zipped = value[0] === 0x1f && value[1] === 0x8b;
+      const stream = zipped ? data.pipeThrough(new DecompressionStream("gzip")) : data;
+      return new Response(stream).arrayBuffer();
+    }
+    return unpack(await new Response(data).arrayBuffer());
+  }
+  return unpack(await response.arrayBuffer());
+}
+
+function unpack(buffer) {
+  const bytes = new Uint8Array(buffer);
+  return bytes[0] === 0x1f && bytes[1] === 0x8b ? gunzipSync(bytes).buffer : buffer;
 }
 
 initToolbar();
@@ -144,6 +157,7 @@ function applyDaylightShader(material) {
   if (!material.userData.hualin) {
     material.userData.hualin = true;
     const finish = woodFinish(material.name);
+    if (material.name.startsWith("carved-")) material.defines.HUALIN_CARVED = 1;
     if (material.name === "bracket-end") material.defines.HUALIN_BRACKET_END = 1;
     if (material.name === "door-bronze") material.defines.HUALIN_DOOR_BRONZE = 1;
     material.onBeforeCompile = (e) => {
@@ -225,6 +239,18 @@ uniform vec4 courtLight;
    float deep=under*smoothstep(5.36,6.2,h.y)*(1.-smoothstep(8.8,10.7,r))
             *smoothstep(4.4,7.0,r)*(1.-weight)*courtLight.y;
    outgoingLight*=mix(vec3(1.),vec3(.69,.87,.975),deep*(1.-.32*adapted));
+   #ifdef HUALIN_CARVED
+     // In the shade the open court still provides raking light on the bevel.
+     vec3 rake = vec3(0.,1.,0.);
+     #if NUM_DIR_LIGHTS > 0
+       vec3 sunDir = inverseTransformDirection(directionalLights[0].direction, viewMatrix);
+       rake += sunDir * (.86 - .67 * courtLight.w);
+     #endif
+     vec3 planeNormal = inverseTransformDirection(nonPerturbedNormal, viewMatrix);
+     vec3 bevel = nWorld - planeNormal * dot(nWorld,planeNormal);
+     float slope = dot(bevel,normalize(rake));
+     outgoingLight *= 1. + clamp(slope * 1.18, -.47, .88);
+   #endif
    // A weak blue cast in deep, indirect shadow. Keep the thin gold and
    // painted edges visible where they reflect daylight.
    outgoingLight+=vec3(.0020,.0028,.0040)*courtLight.z*(.42+.58*under);
@@ -234,7 +260,8 @@ uniform vec4 courtLight;
    #include <opaque_fragment>`,
           );
     };
-    material.customProgramCacheKey = () => (finish ? "hall-" + material.name : "hall-daylight-4");
+    const finishKey = material.name.replace(/^porch-board-.+$/, "porch-board").replace(/^carved-.+$/, "carved");
+    material.customProgramCacheKey = () => (finish ? "hall-" + finishKey : "hall-daylight-4");
   }
 }
 
@@ -303,6 +330,7 @@ const isInteriorView = (i) => [5, 9, 10].includes(i);
 const facadeDetails = [
   { index: 12, label: "廊柱与门扇", hash: "porch", layers: [2, 3] },
   { index: 20, label: "格扇", hash: "lattice", layers: [3] },
+  { index: 23, label: "门额纹", hash: "lintel", layers: [3] },
   { index: 21, label: "廊下仰视", hash: "soffit", layers: [3, 4, 5] },
   { index: 22, label: "北门", hash: "north", layers: [2, 3] },
 ];
@@ -317,12 +345,13 @@ const roofDetails = [
   { index: 14, label: "套兽", hash: "beast", layers: [6] },
   { index: 15, label: "风铎", hash: "bell", layers: [6] },
 ];
-const detailViews = [...facadeDetails, ...roofDetails];
+const railDetail = { index: 24, label: "横枋纹", hash: "rail", layers: [4] };
+const detailViews = [...facadeDetails, ...roofDetails, railDetail];
 
 function primaryView(index) {
   if (facadeDetails.some((view) => view.index === index)) return 1;
   if (roofDetails.some((view) => view.index === index)) return 3;
-  if ([4, 6, 7, 8].includes(index)) return 4;
+  if ([4, 6, 7, 8, railDetail.index].includes(index)) return 4;
   return isInteriorView(index) ? 5 : index;
 }
 
@@ -333,6 +362,7 @@ function updateViewOptions(index) {
     4: [
       [4, "柱头"],
       [8, "补间"],
+      [railDetail.index, railDetail.label],
       [6, "西南角"],
       [7, "东南角"],
     ],
@@ -391,9 +421,14 @@ function cameraPreset(index) {
     [worldPoint(1.42, -2.52, 3.03), -48, -9, 3.94, 2.03],
     [worldPoint(-3.255, -5.48, 6.87), 180, -87, 4.2, 2.35],
     [worldPoint(0, 7.42, 2.8), -159, -10, 6.05, 4.55],
+    [worldPoint(0, -3.65, 4.70), -28, -17, 0.92, 0.71],
+    [worldPoint(2.17, -7.425, 6.58), 16, -23, 1.38, 1.83],
   ][index];
   let [target, yaw, pitch, frameHeight, frameWidth] = settings;
-  const fov = [25, 19, 22, 26, 45, 76, 51, 51, 43, 62, 49, 41, 49, 34, 32, 29, 35, 29, 28, 28, 63, 61, 54][index];
+  const fov = [
+    25, 19, 22, 26, 45, 76, 51, 51, 43, 62, 49, 41, 49, 34, 32, 29, 35, 29, 28, 28, 63, 61, 54, 30,
+    aspect < 0.8 ? 37 : 15,
+  ][index];
   const framing = Math.max(frameHeight, frameWidth / aspect) * (height < 580 && width > height ? 1.08 : 1);
   const distance =
     index === 5
@@ -549,6 +584,7 @@ function renderFrame(time) {
   }
   updateExposure();
   renderer.render(scene, camera);
+  if (!transition && !clayMode) updateDetails(camera, controls.target, invalidate);
   const azimuth = (controls.getAzimuthalAngle() * 180) / Math.PI;
   select("#needle").setAttribute("transform", `rotate(${azimuth} 34 34)`);
   const metersPerPixel = (2 * controls.getDistance() * Math.tan((camera.fov * Math.PI) / 360)) / innerHeight;
@@ -597,6 +633,7 @@ async function initViewer() {
   const buffer = await loadModel();
   hall = (await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(buffer, "")).scene;
   scene.add(hall);
+  const anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
   for (let n of hall.children) {
     const s = Number(n.name.slice(0, 2));
     if (s) {
@@ -610,13 +647,11 @@ async function initViewer() {
         }
         const a = r.material;
         r.userData.orig = a;
-        if (a.map) {
-          a.map.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
-        }
-        if (a.normalMap) {
-          a.normalMap.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+        for (const map of [a.map, a.normalMap, a.aoMap]) {
+          if (map) map.anisotropy = anisotropy;
         }
         applyDaylightShader(a);
+        registerDetail(r);
       });
     }
   }
@@ -1010,6 +1045,7 @@ function captureFront() {
     renderer.setDrawingBufferSize(previous.size.x, previous.size.y, previous.pr);
     renderer.shadowMap.needsUpdate = true;
     renderer.render(scene, camera);
+  if (!transition && !clayMode) updateDetails(camera, controls.target, invalidate);
     invalidate();
   }
   return frontImage;

@@ -1,3 +1,15 @@
+// UV0 carries the continuous grain. UV1 locates each incision on the rail.
+// R holds ambient occlusion, G the abraded lip, B the recessed field.
+const relief = `
+  vec3 carving = texture2D(aoMap, vAoMapUv).rgb;
+  float rub = max(0., carving.g - .018);
+  vec3 grain = texture2D(map, vMapUv * vec2(2.3, 3.7)).rgb;
+  float scuff = texture2D(map, vMapUv * vec2(6.3, 7.6)).r;
+  diffuseColor.rgb *= vec3(1.23, 1.19, 1.14);
+  diffuseColor.rgb += vec3(.28,.18,.11) * rub * (.25 + scuff * 3.4);
+  diffuseColor.rgb *= 1. + (grain.r - .22) * (.82 + .6 * carving.b) + (scuff - .22) * .94;
+`;
+
 // The model supplies pigment and ageing for each component. These close-up
 // details use its existing albedo and UVs, so they stay on the moving layers.
 const ends = `
@@ -69,6 +81,7 @@ const boards = `
 `;
 
 export function woodFinish(name) {
+  if (name.startsWith("carved-")) return relief;
   if (name === "bracket-end") return ends;
   if (name === "column") return columns;
   if (name === "fascia") return fascia;
